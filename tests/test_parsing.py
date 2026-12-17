@@ -51,6 +51,9 @@ RAW_ITEM = {
     "multicard_name_client": {"value": "produkty", "color": ""},
     "multicard_pos": {"value": "82251125906536", "color": ""},
     "multicard_terminal_address": {"value": "603124,Нижний Новгород,пер Камчатский, 7"},
+    "global_business_line": {"value": "SMB"},
+    "install_to_type": {"value": "portable_pos"},
+    "multicard_id_terminal": {"value": "123456789"},
     "multicard_deadline": {"value": "2026-11-01 10:40:53"},
     "multicard_comment_ing": {"value": ""},
     "hold_code": {"value": ""},
@@ -120,6 +123,9 @@ def scenario_parse_item() -> None:
         "deadline_at потерялся при подстановке base_url"
     )
     assert request.multicard_pos == "82251125906536"
+    assert request.equipment_ownership == "SMB"
+    assert request.installed_terminal_type == "portable_pos"
+    assert request.terminal_id == "123456789"
     print("  OK: запись разбирается в человеческие значения")
 
 
@@ -190,7 +196,24 @@ def scenario_notification() -> None:
     assert "<b>Планирование:</b> Запланирована" in text, f"планирование не человеческое:\n{text}"
     assert "31.10.2026 17:29" in text, f"дата не отформатирована:\n{text}"
     assert 'href="https://sd.servionica.ru/record/itsm_request/' in text, "ссылка должна вести на /record/"
+    assert "🏢 <b>Принадлежность оборудования:</b> SMB" in text
+    assert "🔧 <b>Тип устанавливаемого ТО:</b> portable_pos" in text
+    assert "🆔 <b>ID терминала:</b> 123456789" in text
+    assert text.index("Адрес терминала") < text.index("Принадлежность оборудования") < text.index("Дедлайн СУТС")
     print("  OK: заголовок — только код SUTSPROD, без REQ")
+
+
+def scenario_new_fields_missing() -> None:
+    client = make_client()
+    item = dict(RAW_ITEM)
+    item.update(global_business_line={"value": None}, install_to_type={"value": ""}, multicard_id_terminal=None)
+    request = client._parse_item(item).with_base_url("https://sd.servionica.ru")
+    text = request.format_notification()
+    assert "Принадлежность оборудования:</b> Не указано" in text
+    assert "Тип устанавливаемого ТО:</b> Не указан" in text
+    assert "ID терминала:</b> Не указан" in text
+    assert 'href="https://sd.servionica.ru/record/itsm_request/' in text
+    print("  OK: пустые новые поля заменяются подписью, ссылка остаётся рабочей")
 
 
 def scenario_code_detection() -> None:
@@ -225,6 +248,7 @@ def main() -> None:
         ("[разбор записи]", scenario_parse_item),
         ("[UTC -> Москва]", scenario_utc_deadline),
         ("[текст уведомления]", scenario_notification),
+        ("[новые поля отсутствуют]", scenario_new_fields_missing),
         ("[код в теме]", scenario_code_detection),
         ("[без кода]", scenario_notification_without_code),
     ):

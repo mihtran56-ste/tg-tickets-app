@@ -249,6 +249,9 @@ class SDRequest:
     multicard_name_client: str | None = None
     multicard_pos: str | None = None
     multicard_terminal_address: str | None = None
+    equipment_ownership: str | None = None
+    installed_terminal_type: str | None = None
+    terminal_id: str | None = None
     multicard_deadline: str | None = None
     resolved_at: str | None = None
     planning_state: str | None = None
@@ -339,6 +342,9 @@ class SDRequest:
             multicard_name_client=self.multicard_name_client,
             multicard_pos=self.multicard_pos,
             multicard_terminal_address=self.multicard_terminal_address,
+            equipment_ownership=self.equipment_ownership,
+            installed_terminal_type=self.installed_terminal_type,
+            terminal_id=self.terminal_id,
             multicard_deadline=self.multicard_deadline,
             resolved_at=self.resolved_at,
             planning_state=self.planning_state,
@@ -370,9 +376,9 @@ class SDRequest:
             lines.append(f"📋 <b>Тема:</b> {esc(self.short_description)}")
 
         lines.extend([
+            f"📍 <b>Статус:</b> {esc(self.state)}",
             f"👤 <b>Исполнитель:</b> {esc(self.assigned_user)}",
             f"🕒 <b>Создана:</b> {esc(self.sys_created_at)}",
-            f"📍 <b>Статус:</b> {esc(self.state)}",
         ])
         if total_count:
             lines.append(f"📊 <b>Всего по фильтру:</b> {esc(total_count)}")
@@ -384,22 +390,28 @@ class SDRequest:
             lines.append(f"💬 <b>Комментарий:</b> {esc(comment)}")
 
         if self.multicard_request_type:
-            lines.append(f"🏷 <b>Тип:</b> {esc(self.multicard_request_type)}")
+            lines.append(f"🏷 <b>Тип заявки:</b> {esc(self.multicard_request_type)}")
 
         if self.multicard_name_client:
             lines.append(f"🏢 <b>Клиент:</b> {esc(self.multicard_name_client)}")
 
-        if self.multicard_pos:
-            lines.append(f"🏪 <b>POS:</b> {esc(self.multicard_pos)}")
-
         if self.multicard_terminal_address:
             lines.append(f"📍 <b>Адрес терминала:</b> {esc(self.multicard_terminal_address)}")
 
-        if self.multicard_deadline:
-            lines.append(f"⏰ <b>Дедлайн СУТС:</b> {esc(self.multicard_deadline)}")
+        if self.multicard_pos:
+            lines.append(f"🏪 <b>POS:</b> {esc(self.multicard_pos)}")
+
+        lines.extend([
+            f"🏢 <b>Принадлежность оборудования:</b> {esc(self.equipment_ownership or 'Не указано')}",
+            f"🔧 <b>Тип устанавливаемого ТО:</b> {esc(self.installed_terminal_type or 'Не указан')}",
+            f"🆔 <b>ID терминала:</b> {esc(self.terminal_id or 'Не указан')}",
+        ])
 
         if self.planning_state:
             lines.append(f"📅 <b>Планирование:</b> {esc(self.planning_state)}")
+
+        if self.multicard_deadline:
+            lines.append(f"⏰ <b>Дедлайн СУТС:</b> {esc(self.multicard_deadline)}")
 
         lines.append(f"🔗 <a href=\"{html.escape(self.url)}\">Открыть в SD</a>")
 
@@ -750,7 +762,7 @@ class SDClient:
                 "limit": limit,
                 "offset": offset,
                 "display_value": "true",
-                "fields": "sys_id,number,short_description,assigned_user,sys_created_at,state,multicard_comment_ing,multicard_request_type,multicard_name_client,multicard_pos,multicard_terminal_address,multicard_deadline,resolved_at,planning_state,ab_spot_address,hold_code",
+                "fields": "sys_id,number,short_description,assigned_user,sys_created_at,state,multicard_comment_ing,multicard_request_type,multicard_name_client,multicard_pos,multicard_terminal_address,global_business_line,install_to_type,multicard_id_terminal,multicard_deadline,resolved_at,planning_state,ab_spot_address,hold_code",
             }),
             ("/v1/table/itsm_request", {
                 "limit": limit,
@@ -778,7 +790,7 @@ class SDClient:
                 "sysparm_offset": offset,
                 "sysparm_display_value": "true",
                 "sysparm_exclude_reference_link": "true",
-                "sysparm_fields": "sys_id,number,short_description,assigned_user,sys_created_at,state,multicard_comment_ing,multicard_request_type,multicard_name_client,multicard_pos,multicard_terminal_address,multicard_deadline,resolved_at,planning_state,ab_spot_address,hold_code",
+                "sysparm_fields": "sys_id,number,short_description,assigned_user,sys_created_at,state,multicard_comment_ing,multicard_request_type,multicard_name_client,multicard_pos,multicard_terminal_address,global_business_line,install_to_type,multicard_id_terminal,multicard_deadline,resolved_at,planning_state,ab_spot_address,hold_code",
             }),
             # Service Catalog API
             ("/api/sn_sc/servicecatalog/items", {}),
@@ -1085,6 +1097,9 @@ class SDClient:
             multicard_name_client=get_val("multicard_name_client") or None,
             multicard_pos=get_val("multicard_pos") or None,
             multicard_terminal_address=get_val("multicard_terminal_address") or None,
+            equipment_ownership=get_val("global_business_line") or None,
+            installed_terminal_type=get_val("install_to_type") or None,
+            terminal_id=get_val("multicard_id_terminal") or None,
             multicard_deadline=deadline_display,
             resolved_at=get_date("resolved_at") or None,
             planning_state=get_val("planning_state") or None,
