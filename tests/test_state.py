@@ -50,12 +50,14 @@ def scenario_persistence(tmp: Path) -> None:
     store = SDStateStore(tmp)
     store.mark_seen("REQ1", "a1")
     store.record_notification()
+    store.state.last_notification_text = "<b>Новая заявка: SUTSPROD-42</b>"
     store.record_error("сбой сети")
     store.update_last_check()
 
     reloaded = SDStateStore(tmp).load()
     assert reloaded.seen_numbers == ["REQ1"]
     assert reloaded.total_notifications_sent == 1
+    assert reloaded.last_notification_text == "<b>Новая заявка: SUTSPROD-42</b>"
     assert reloaded.last_error == "сбой сети", f"ошибка не сохранилась: {reloaded.last_error}"
     assert reloaded.last_check > 0
     print("  OK: состояние, счётчик и ошибка переживают перезапуск")

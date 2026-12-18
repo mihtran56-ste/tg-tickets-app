@@ -638,6 +638,7 @@ class SDWatcher:
             if delivered:
                 state.mark_seen(req.number, req.sys_id, req.code)
                 state.record_notification_sent()
+                state.last_notification_text = text
             else:
                 # Не отмечаем как отправленное — иначе уведомление потеряется
                 # навсегда. На следующем цикле попробуем снова.
@@ -872,3 +873,7 @@ class SDWatcher:
         state = self.state_store.state
         # seen_numbers хранится в порядке добавления (старые в начале)
         return [state.label_for(number) or number for number in state.seen_numbers[-limit:]]
+
+    def get_last_notification_text(self) -> str:
+        """Точный текст последнего доставленного уведомления (/sd_repeat)."""
+        return self.state_store.state.last_notification_text

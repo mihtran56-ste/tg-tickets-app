@@ -63,6 +63,7 @@ class FakeWatcher:
             "last_result": None,
         }
         self._recent = recent or []
+        self.last_notification_text = "<b>Новая заявка: SUTSPROD-42</b>"
         self.check_calls = 0
         self.client = FakeClient()
 
@@ -88,6 +89,9 @@ class FakeWatcher:
     def get_recent_notifications(self, limit: int = 10) -> list[str]:
         self.last_limit = limit
         return self._recent[-limit:]
+
+    def get_last_notification_text(self) -> str:
+        return self.last_notification_text
 
     async def check_now(self):
         self.check_calls += 1
@@ -207,6 +211,7 @@ async def scenario_watcher_missing() -> None:
         "cmd_sd_status",
         "cmd_sd_test",
         "cmd_sd_last",
+        "cmd_sd_repeat",
         "cmd_sd_pause",
         "cmd_sd_resume",
         "cmd_sd_count",
@@ -227,7 +232,7 @@ async def scenario_disabled() -> None:
     handlers = handlers_map(make_cfg(enabled=False), watcher)
     message = FakeMessage(user_id=1001)
 
-    for name in ("cmd_sd_status", "cmd_sd_pause", "cmd_sd_test", "cmd_sd_last", "cmd_sd_count"):
+    for name in ("cmd_sd_status", "cmd_sd_pause", "cmd_sd_test", "cmd_sd_last", "cmd_sd_repeat", "cmd_sd_count"):
         await handlers[name](message)
         assert "отключен" in message.last.lower(), f"{name}: нет сообщения об отключении: {message.last}"
     print("  OK: при SD_ENABLED=false все команды сообщают об отключении")
@@ -251,6 +256,16 @@ async def scenario_last_limit() -> None:
     await empty["cmd_sd_last"](message)
     assert "Пока нет уведомлённых" in message.last, f"пустая история: {message.last}"
     print("  OK: пустая история уведомлений обрабатывается")
+
+
+async def scenario_repeat_last_notification() -> None:
+    watcher = FakeWatcher()
+    handlers = handlers_map(make_cfg(), watcher)
+    message = FakeMessage(text="/sd_repeat", user_id=1001)
+    await handlers["cmd_sd_repeat"](message)
+    assert message.last == watcher.last_notification_text
+    assert message.answers
+    print("  OK: /sd_repeat повторяет полное последнее уведомление")
 
 
 async def scenario_test_command() -> None:
@@ -515,6 +530,7 @@ async def main() -> None:
         ("[неполные настройки SD]", scenario_watcher_missing),
         ("[мониторинг выключен]", scenario_disabled),
         ("[лимит в /sd_last]", scenario_last_limit),
+        ("[/sd_repeat]", scenario_repeat_last_notification),
         ("[/sd_test]", scenario_test_command),
         ("[спецсимволы в статусе]", scenario_status_escaping),
         ("[/sd_count без лишнего логина]", scenario_count_reuses_session),

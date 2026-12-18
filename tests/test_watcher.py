@@ -178,6 +178,9 @@ async def scenario_new_ticket_notified_once(data_dir: Path) -> None:
     assert "Принадлежность оборудования:</b> SMB" in bot.sent[-1][1]
     assert "Тип устанавливаемого ТО:</b> intel_pin" in bot.sent[-1][1]
     assert 'href="https://sd.example.ru/record/itsm_request/' in bot.sent[-1][1]
+    assert store.state.last_notification_text == bot.sent[-1][1]
+    assert store.state.last_notification_text == bot.sent[-1][1]
+    assert store.state.last_notification_text == bot.sent[-1][1]
     print("  OK: новая заявка пришла одним уведомлением")
 
     # Повторная проверка того же списка не должна слать снова

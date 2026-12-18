@@ -227,6 +227,30 @@ def register_sd_commands(
             lines.append(f"  {i}. {num}")
         await message.answer("\n".join(lines))
 
+    @dp.message(Command("sd_repeat"))
+    async def cmd_sd_repeat(message: Message) -> None:
+        """Повторно присылает последнее доставленное уведомление целиком."""
+        if not cfg.sd_enabled:
+            await message.answer("⚠️ SD-мониторинг отключен")
+            return
+
+        if watcher is None:
+            await message.answer(
+                "⚠️ SD-мониторинг не запущен: неполные настройки "
+                "(SD_BASE_URL, SD_LOGIN, SD_PASSWORD, SD_CONDITION)")
+            return
+
+        text = watcher.get_last_notification_text()
+        if not text:
+            await message.answer("Пока нет доставленных уведомлений о заявках.")
+            return
+
+        await message.answer(
+            text,
+            parse_mode="HTML",
+            disable_web_page_preview=True,
+        )
+
     @dp.message(Command("sd_pause"))
     async def cmd_sd_pause(message: Message) -> None:
         """Приостанавливает мониторинг SD."""

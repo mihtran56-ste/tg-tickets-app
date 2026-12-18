@@ -39,6 +39,8 @@ class SDState:
     seen_sys_ids: list[str] = field(default_factory=list)
     # REQ-номер -> рабочий код из темы (SUTSPROD-…) для /sd_last
     seen_labels: dict[str, str] = field(default_factory=dict)
+    # Полный текст последнего доставленного уведомления для /sd_repeat.
+    last_notification_text: str = ""
     total_notifications_sent: int = 0
     last_error: str = ""
     last_error_time: float = 0.0
@@ -58,6 +60,7 @@ class SDState:
             "seen_numbers": self.seen_numbers,
             "seen_sys_ids": self.seen_sys_ids,
             "seen_labels": self.seen_labels,
+            "last_notification_text": self.last_notification_text,
             "total_notifications_sent": self.total_notifications_sent,
             "last_error": self.last_error,
             "last_error_time": self.last_error_time,
@@ -87,6 +90,10 @@ class SDState:
         labels = data.get("seen_labels", {})
         if not isinstance(labels, dict):
             raise TypeError("поле seen_labels должно быть объектом")
+
+        last_notification_text = data.get("last_notification_text", "")
+        if not isinstance(last_notification_text, str):
+            raise TypeError("поле last_notification_text должно быть строкой")
 
         for key in ("last_check", "last_error_time"):
             value = data.get(key, 0.0)
@@ -130,6 +137,7 @@ class SDState:
             seen_numbers=[str(item) for item in data.get("seen_numbers", [])],
             seen_sys_ids=[str(item) for item in data.get("seen_sys_ids", [])],
             seen_labels={str(key): str(value) for key, value in labels.items()},
+            last_notification_text=last_notification_text,
             total_notifications_sent=int(total_sent),
             last_error=str(data.get("last_error") or ""),
             last_error_time=float(data.get("last_error_time", 0.0)),

@@ -239,7 +239,7 @@ async def scenario_help_matches_capabilities(data_dir: Path) -> None:
 
     ALL_COMMANDS = [
         "/start", "/help", "/id", "/my", "/all",
-        "/sd_status", "/sd_test", "/sd_count", "/sd_dump", "/sd_today", "/sd_last",
+        "/sd_status", "/sd_test", "/sd_count", "/sd_dump", "/sd_today", "/sd_last", "/sd_repeat",
         "/sd_pause", "/sd_resume",
     ]
 
