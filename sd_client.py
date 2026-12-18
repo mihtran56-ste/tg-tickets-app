@@ -12,7 +12,7 @@ import json
 import logging
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -66,6 +66,44 @@ def extract_total(data: dict) -> int:
             if isinstance(total, (int, float)) and not isinstance(total, bool):
                 return int(total)
     return 0
+
+
+def parse_notification_widget_fields(payload: dict[str, Any]) -> dict[str, str | None]:
+    """Достаёт два поля оборудования из ответа виджета SimpleOne."""
+    if not isinstance(payload, dict) or payload.get("status") != "OK":
+        raise ValueError("Виджет SimpleOne вернул ответ без status=OK")
+    data = payload.get("data")
+    if isinstance(data, dict):
+        data = data.get("data", data)
+    if not isinstance(data, dict):
+        raise ValueError("В ответе виджета отсутствует объект data")
+    rows = data.get("columnsAndRowsStructure")
+    if not isinstance(rows, list):
+        raise ValueError("В ответе виджета отсутствует columnsAndRowsStructure")
+
+    result: dict[str, str | None] = {
+        "global_business_line": None,
+        "install_to_type": None,
+    }
+    found: set[str] = set()
+    for row in rows:
+        if not isinstance(row, list):
+            continue
+        for cell in row:
+            if not isinstance(cell, dict):
+                continue
+            name = cell.get("columnName")
+            if name not in result:
+                continue
+            found.add(name)
+            value = cell.get("value")
+            if value is None or value == "notSet" or value == "":
+                value = cell.get("displayValue")
+            value = str(value).strip() if value is not None else ""
+            result[name] = value if value and value.lower() not in {"notset", "не задано"} else None
+    if found != set(result):
+        raise ValueError("В ответе виджета отсутствуют нужные поля оборудования")
+    return result
 
 
 def unwrap_value(value: object, default: str = "") -> str:
@@ -1058,6 +1096,41 @@ class SDClient:
 
         log.info("Получено заявок: %d (эндпоинт: %s)", len(items), endpoint)
         return items
+
+    async def fetch_notification_fields(self, request: SDRequest) -> SDRequest:
+        """Обогащает новую заявку полями из виджета её карточки."""
+        ok, reason = await self.login()
+        if not ok:
+            raise RuntimeError(f"Не удалось авторизоваться для чтения полей заявки: {reason}")
+        await self._ensure_session()
+        assert self.session is not None
+        headers = {"Accept": "application/json", "Content-Type": "application/json"}
+        if self._auth_key:
+            headers["X-Auth-Key"] = self._auth_key
+            headers["Authorization"] = f"Bearer {self._auth_key}"
+        url = self._url("/v1/widget/run-server-script/174541960002097355")
+        body = {
+            "isVisible": False,
+            "action": "INIT",
+            "desktopSize": True,
+            "isSkeletonVisible": True,
+            "recordId": request.sys_id,
+            "tableName": request.table,
+        }
+        async with self.session.post(url, json=body, headers=headers) as response:
+            text = await response.text()
+            if response.status != 200:
+                raise RuntimeError(f"Виджет заявки вернул HTTP {response.status}: {text[:300]}")
+        try:
+            payload = json.loads(text)
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Виджет заявки вернул некорректный JSON") from exc
+        fields = parse_notification_widget_fields(payload)
+        return replace(
+            request,
+            equipment_ownership=fields["global_business_line"],
+            installed_terminal_type=fields["install_to_type"],
+        ).with_base_url(request._base_url or self.base_url)
 
     def _parse_item(self, item: dict) -> SDRequest | None:
         """Парсит один элемент в SDRequest."""

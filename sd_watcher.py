@@ -601,6 +601,19 @@ class SDWatcher:
         state = self.state_store.state
 
         for req in requests:
+            enrich = getattr(self.client, "fetch_notification_fields", None)
+            if enrich is not None:
+                try:
+                    req = await enrich(req)
+                except Exception:
+                    # Не отправляем неполные данные и не отмечаем заявку как
+                    # обработанную: следующий цикл повторит запрос к виджету.
+                    log.exception(
+                        "Не удалось получить поля виджета для %s; уведомление будет повторено",
+                        req.number,
+                    )
+                    continue
+
             text = req.format_notification(total_count)
             delivered = False
 

@@ -21,6 +21,7 @@ from sd_client import (  # noqa: E402
     extract_subject_code,
     format_sd_datetime,
     normalize_deadline,
+    parse_notification_widget_fields,
     parse_sd_datetime,
     unwrap_value,
 )
@@ -216,6 +217,32 @@ def scenario_new_fields_missing() -> None:
     print("  OK: пустые новые поля заменяются подписью, ссылка остаётся рабочей")
 
 
+def scenario_widget_fields() -> None:
+    payload = {
+        "status": "OK",
+        "data": {"data": {"columnsAndRowsStructure": [
+            [{"columnName": "install_to_type", "value": "intel_pin", "displayValue": "intel_pin"}],
+            [{"columnName": "global_business_line", "value": "SMB", "displayValue": "SMB"}],
+        ]}},
+    }
+    assert parse_notification_widget_fields(payload) == {
+        "global_business_line": "SMB",
+        "install_to_type": "intel_pin",
+    }
+    empty = {
+        "status": "OK",
+        "data": {"data": {"columnsAndRowsStructure": [
+            [{"columnName": "install_to_type", "value": "notSet", "displayValue": "не задано"}],
+            [{"columnName": "global_business_line", "value": "SMB", "displayValue": "SMB"}],
+        ]}},
+    }
+    assert parse_notification_widget_fields(empty) == {
+        "global_business_line": "SMB",
+        "install_to_type": None,
+    }
+    print("  OK: виджетные значения SMB/intel_pin извлекаются, notSet становится пустым")
+
+
 def scenario_code_detection() -> None:
     assert extract_subject_code("SUTSPROD-17353334") == "SUTSPROD-17353334"
     assert extract_subject_code("SUTSPROD - 12345") == "SUTSPROD - 12345", "пробелы вокруг дефиса допустимы"
@@ -249,6 +276,7 @@ def main() -> None:
         ("[UTC -> Москва]", scenario_utc_deadline),
         ("[текст уведомления]", scenario_notification),
         ("[новые поля отсутствуют]", scenario_new_fields_missing),
+        ("[поля виджета карточки]", scenario_widget_fields),
         ("[код в теме]", scenario_code_detection),
         ("[без кода]", scenario_notification_without_code),
     ):

@@ -52,6 +52,13 @@ class FakeClient:
     async def fetch_requests(self, view: str, condition: str, limit: int = 100):
         return list(self.items), len(self.items)
 
+    async def fetch_notification_fields(self, request: SDRequest) -> SDRequest:
+        return replace(
+            request,
+            equipment_ownership="SMB",
+            installed_terminal_type="intel_pin",
+        ).with_base_url(request._base_url)
+
 
 class FailingBot(FakeBot):
     """Telegram недоступен: имитируем сетевую ошибку при отправке."""
@@ -168,6 +175,9 @@ async def scenario_new_ticket_notified_once(data_dir: Path) -> None:
     assert len(result.new_requests) == 1, "должна быть одна новая заявка"
     assert len(bot.sent) == sent_after_seed + 1, "ровно одно новое сообщение"
     assert "REQ4305012" in bot.sent[-1][1]
+    assert "Принадлежность оборудования:</b> SMB" in bot.sent[-1][1]
+    assert "Тип устанавливаемого ТО:</b> intel_pin" in bot.sent[-1][1]
+    assert 'href="https://sd.example.ru/record/itsm_request/' in bot.sent[-1][1]
     print("  OK: новая заявка пришла одним уведомлением")
 
     # Повторная проверка того же списка не должна слать снова
