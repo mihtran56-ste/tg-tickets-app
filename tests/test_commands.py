@@ -63,7 +63,8 @@ class FakeWatcher:
             "last_result": None,
         }
         self._recent = recent or []
-        self.last_notification_text = "<b>Новая заявка: SUTSPROD-42</b>"
+        self.latest_notification_text: str | None = "<b>Новая заявка: SUTSPROD-42</b>"
+        self.latest_notification_error: Exception | None = None
         self.check_calls = 0
         self.client = FakeClient()
 
@@ -90,8 +91,10 @@ class FakeWatcher:
         self.last_limit = limit
         return self._recent[-limit:]
 
-    def get_last_notification_text(self) -> str:
-        return self.last_notification_text
+    async def get_latest_request_notification(self) -> str | None:
+        if self.latest_notification_error:
+            raise self.latest_notification_error
+        return self.latest_notification_text
 
     async def check_now(self):
         self.check_calls += 1
@@ -263,9 +266,19 @@ async def scenario_repeat_last_notification() -> None:
     handlers = handlers_map(make_cfg(), watcher)
     message = FakeMessage(text="/sd_repeat", user_id=1001)
     await handlers["cmd_sd_repeat"](message)
-    assert message.last == watcher.last_notification_text
+    assert message.last == watcher.latest_notification_text
     assert message.answers
-    print("  OK: /sd_repeat повторяет полное последнее уведомление")
+    print("  OK: /sd_repeat присылает заявку, полученную из текущего фильтра")
+
+    watcher.latest_notification_text = None
+    await handlers["cmd_sd_repeat"](message)
+    assert "по текущему фильтру" in message.last.lower()
+
+    watcher.latest_notification_error = RuntimeError("SD недоступен")
+    await handlers["cmd_sd_repeat"](message)
+    assert "не удалось получить заявку" in message.last.lower()
+    assert "SD недоступен" not in message.last, "внутренняя ошибка раскрыта пользователю"
+    print("  OK: пустой фильтр и ошибка SD дают разные понятные ответы")
 
 
 async def scenario_test_command() -> None:

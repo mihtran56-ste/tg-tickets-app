@@ -638,7 +638,6 @@ class SDWatcher:
             if delivered:
                 state.mark_seen(req.number, req.sys_id, req.code)
                 state.record_notification_sent()
-                state.last_notification_text = text
             else:
                 # Не отмечаем как отправленное — иначе уведомление потеряется
                 # навсегда. На следующем цикле попробуем снова.
@@ -874,6 +873,23 @@ class SDWatcher:
         # seen_numbers хранится в порядке добавления (старые в начале)
         return [state.label_for(number) or number for number in state.seen_numbers[-limit:]]
 
-    def get_last_notification_text(self) -> str:
-        """Точный текст последнего доставленного уведомления (/sd_repeat)."""
-        return self.state_store.state.last_notification_text
+    async def get_latest_request_notification(self) -> str | None:
+        """Формирует уведомление для самой новой заявки в текущем фильтре.
+
+        Команда /sd_repeat читает ServiceDesk напрямую и не меняет историю
+        отправок, поэтому работает и до первого автоматического уведомления.
+        """
+        async with self._check_lock:
+            requests, total_count = await self.client.fetch_requests(
+                view=self.cfg.sd_view,
+                condition=self.cfg.sd_condition,
+                limit=100,
+            )
+            if not requests:
+                return None
+
+            latest = max(requests, key=self._created_key)
+            enrich = getattr(self.client, "fetch_notification_fields", None)
+            if enrich is not None:
+                latest = await enrich(latest)
+            return latest.format_notification(total_count=total_count)

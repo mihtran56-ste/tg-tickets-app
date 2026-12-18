@@ -48,11 +48,15 @@ class FakeClient:
 
     def __init__(self, items: list[SDRequest]) -> None:
         self.items = items
+        self.fetch_calls: list[tuple[str, str, int]] = []
+        self.enriched_ids: list[str] = []
 
     async def fetch_requests(self, view: str, condition: str, limit: int = 100):
+        self.fetch_calls.append((view, condition, limit))
         return list(self.items), len(self.items)
 
     async def fetch_notification_fields(self, request: SDRequest) -> SDRequest:
+        self.enriched_ids.append(request.sys_id)
         return replace(
             request,
             equipment_ownership="SMB",
@@ -144,6 +148,38 @@ def make_config(data_dir: Path, seed: bool = True) -> Config:
     )
 
 
+async def scenario_repeat_uses_latest_from_current_filter(data_dir: Path) -> None:
+    older = make_request(70, created="17.12.2026 10:00")
+    latest = make_request(71, created="18.12.2026 12:00")
+    client = FakeClient([latest, older])
+    store = SDStateStore(data_dir)
+    watcher = SDWatcher(make_config(data_dir, seed=False), FakeBot(), store, client)
+
+    text = await watcher.get_latest_request_notification()
+
+    assert text is not None
+    assert "REQ4305071" in text, f"выбрана не самая новая заявка:\n{text}"
+    assert "REQ4305070" not in text, f"в текст попала старая заявка:\n{text}"
+    assert "Принадлежность оборудования:</b> SMB" in text
+    assert "Тип устанавливаемого ТО:</b> intel_pin" in text
+    assert client.fetch_calls == [("Default", "state=1", 100)]
+    assert client.enriched_ids == [latest.sys_id]
+    assert not store.state.seen_numbers, "повтор команды изменил историю уведомлений"
+    assert store.state.total_notifications_sent == 0
+    print("  OK: /sd_repeat читает текущий фильтр, выбирает свежую и не меняет счётчики")
+
+
+async def scenario_repeat_empty_filter(data_dir: Path) -> None:
+    watcher = SDWatcher(
+        make_config(data_dir, seed=False),
+        FakeBot(),
+        SDStateStore(data_dir),
+        FakeClient([]),
+    )
+    assert await watcher.get_latest_request_notification() is None
+    print("  OK: пустой фильтр возвращает отсутствие заявки")
+
+
 async def scenario_first_run_is_silent(data_dir: Path) -> None:
     """Чистый диск: старые заявки запоминаются, приходит одно сводное сообщение."""
     bot = FakeBot()
@@ -178,7 +214,6 @@ async def scenario_new_ticket_notified_once(data_dir: Path) -> None:
     assert "Принадлежность оборудования:</b> SMB" in bot.sent[-1][1]
     assert "Тип устанавливаемого ТО:</b> intel_pin" in bot.sent[-1][1]
     assert 'href="https://sd.example.ru/record/itsm_request/' in bot.sent[-1][1]
-    assert store.state.last_notification_text == bot.sent[-1][1]
     assert store.state.last_notification_text == bot.sent[-1][1]
     assert store.state.last_notification_text == bot.sent[-1][1]
     print("  OK: новая заявка пришла одним уведомлением")
@@ -616,6 +651,16 @@ async def scenario_sla_disabled(data_dir: Path) -> None:
 async def main() -> None:
     base = ROOT / ".tmp-test-state"
     print("Проверка логики SD-мониторинга")
+
+    print("\n[/sd_repeat: последняя заявка]")
+    shutil.rmtree(base, ignore_errors=True)
+    base.mkdir(parents=True)
+    await scenario_repeat_uses_latest_from_current_filter(base)
+
+    print("\n[/sd_repeat: пустой фильтр]")
+    shutil.rmtree(base, ignore_errors=True)
+    base.mkdir(parents=True)
+    await scenario_repeat_empty_filter(base)
 
     for name, coro in (
         ("первый запуск", scenario_first_run_is_silent),

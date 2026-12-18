@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import logging
 
 from aiogram import Dispatcher, F
 from aiogram.filters import Command
@@ -11,6 +12,8 @@ from aiogram.types import Message
 from config import Config
 from sd_sla import now_in, today_blocks
 from sd_watcher import SDWatcher
+
+log = logging.getLogger("sd_commands")
 
 
 def _esc(value: object) -> str:
@@ -229,7 +232,7 @@ def register_sd_commands(
 
     @dp.message(Command("sd_repeat"))
     async def cmd_sd_repeat(message: Message) -> None:
-        """Повторно присылает последнее доставленное уведомление целиком."""
+        """Присылает самую новую заявку из текущего фильтра ServiceDesk."""
         if not cfg.sd_enabled:
             await message.answer("⚠️ SD-мониторинг отключен")
             return
@@ -240,9 +243,18 @@ def register_sd_commands(
                 "(SD_BASE_URL, SD_LOGIN, SD_PASSWORD, SD_CONDITION)")
             return
 
-        text = watcher.get_last_notification_text()
+        try:
+            text = await watcher.get_latest_request_notification()
+        except Exception:
+            log.exception("Не удалось получить последнюю заявку для /sd_repeat")
+            await message.answer(
+                "❌ Не удалось получить заявку из ServiceDesk. "
+                "Проверьте /sd_status или повторите команду позже."
+            )
+            return
+
         if not text:
-            await message.answer("Пока нет доставленных уведомлений о заявках.")
+            await message.answer("По текущему фильтру ServiceDesk заявок не найдено.")
             return
 
         await message.answer(
