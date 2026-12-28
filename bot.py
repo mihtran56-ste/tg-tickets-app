@@ -336,9 +336,9 @@ async def run(cfg: Config) -> None:
     sd_proxy_runner = None
 
     try:
-        # Локальный прокси снимает битый CSP-заголовок SD, на котором падает
-        # строгий парсер aiohttp. Слушает только 127.0.0.1.
-        if sd_watcher is not None and cfg.sd_proxy_port:
+        # Локальный прокси — резервный вариант, если внешний relay не задан.
+        # Слушает только 127.0.0.1 и чистит проблемный CSP от ServiceDesk.
+        if sd_watcher is not None and cfg.sd_proxy_port and not cfg.sd_proxy_url:
             sd_proxy_runner = await start_sd_proxy(
                 cfg.sd_base_url,
                 cfg.sd_proxy_port,

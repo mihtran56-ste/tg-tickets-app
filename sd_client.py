@@ -469,9 +469,14 @@ class SDClient:
         self._http_base = self.base_url
         if cfg.sd_proxy_url:
             self._http_base = cfg.sd_proxy_url
+            transport = "внешний relay"
         elif cfg.sd_proxy_port:
             self._http_base = f"http://127.0.0.1:{cfg.sd_proxy_port}"
+            transport = "локальный proxy"
+        else:
+            transport = "прямое соединение"
         self._relay_secret = cfg.sd_proxy_secret
+        log.info("ServiceDesk транспорт: %s", transport)
         self._login = cfg.sd_login
         self._password = cfg.sd_password
         self._verify_ssl = cfg.sd_verify_ssl
