@@ -10,6 +10,7 @@ import asyncio
 import html
 import json
 import logging
+import random
 import re
 import time
 from dataclasses import dataclass, replace
@@ -966,7 +967,8 @@ class SDClient:
                     return result
                 if last_error_kind != "transient" or attempt == attempts:
                     return None
-                delay = TRANSIENT_RETRY_DELAYS[attempt - 1]
+                base_delay = TRANSIENT_RETRY_DELAYS[attempt - 1]
+                delay = base_delay * random.uniform(0.8, 1.2) if base_delay else 0.0
                 log.warning(
                     "Страница %d не ответила (%s) за %.1f с — попытка %d/%d, "
                     "повтор через %.0f с",
@@ -1031,10 +1033,12 @@ class SDClient:
                 if not nxt or not nxt[0]:
                     if last_error_kind == "auth":
                         raise RuntimeError(last_error or "сессия SD истекла")
-                    if last_error_kind == "transient":
-                        warning = (
-                            f"страница {page_number} не загружена: {last_error}"
+                    if total and len(items) < total:
+                        reason = (
+                            last_error if last_error_kind == "transient"
+                            else "страница вернула пустой результат раньше total"
                         )
+                        warning = f"страница {page_number} не загружена: {reason}"
                         self.last_fetch_warnings.append(warning)
                         log.warning("%s", warning)
                     break
@@ -1042,6 +1046,13 @@ class SDClient:
                 if not fresh:
                     # Сервер не умеет листать — не долбим его каждую минуту
                     self._pagination_supported = False
+                    if total and len(items) < total:
+                        warning = (
+                            f"пагинация не вернула новых записей на странице {page_number}; "
+                            f"получено {len(items)} из {total}"
+                        )
+                        self.last_fetch_warnings.append(warning)
+                        log.warning("%s", warning)
                     log.info(
                         "Страница %d не дала новых записей (%d из %d). "
                         "Дальше берём только первую страницу.",
@@ -1055,6 +1066,11 @@ class SDClient:
                 items.extend(fresh)
                 page_size = len(nxt[0])
                 log.info("Догружена страница %d: всего %d из %d", page_number, len(items), total)
+
+            if total and len(items) < total and page_number >= 9:
+                warning = f"достигнут лимит страниц: получено {len(items)} из {total}"
+                self.last_fetch_warnings.append(warning)
+                log.warning("%s", warning)
 
             # Убираем возможные дубли между страницами
             unique: dict[str, SDRequest] = {}
@@ -1117,10 +1133,36 @@ class SDClient:
             "recordId": request.sys_id,
             "tableName": request.table,
         }
-        async with self.session.post(url, json=body, headers=headers) as response:
-            text = await response.text()
-            if response.status != 200:
-                raise RuntimeError(f"Виджет заявки вернул HTTP {response.status}: {text[:300]}")
+        text = ""
+        retry_delays = (1.0, 3.0)
+        for attempt in range(len(retry_delays) + 1):
+            try:
+                async with self.session.post(url, json=body, headers=headers) as response:
+                    text = await response.text()
+                    if response.status == 200:
+                        break
+                    transient = response.status in (408, 429) or response.status >= 500
+                    if not transient or attempt == len(retry_delays):
+                        raise RuntimeError(
+                            f"Виджет заявки вернул HTTP {response.status}: {text[:300]}"
+                        )
+                    delay = retry_delays[attempt] * random.uniform(0.8, 1.2)
+                    log.warning(
+                        "Виджет заявки временно ответил HTTP %d; повтор %d/%d через %.1f с",
+                        response.status, attempt + 1, len(retry_delays), delay,
+                    )
+            except (asyncio.TimeoutError, aiohttp.ClientError) as exc:
+                if attempt == len(retry_delays):
+                    raise RuntimeError(
+                        f"Виджет заявки недоступен после {attempt + 1} попыток: {type(exc).__name__}"
+                    ) from exc
+                delay = retry_delays[attempt] * random.uniform(0.8, 1.2)
+                log.warning(
+                    "Ошибка сети виджета (%s); повтор %d/%d через %.1f с",
+                    type(exc).__name__, attempt + 1, len(retry_delays), delay,
+                )
+            if attempt < len(retry_delays):
+                await asyncio.sleep(delay)
         try:
             payload = json.loads(text)
         except (TypeError, json.JSONDecodeError) as exc:

@@ -28,7 +28,7 @@ from urllib.parse import urlencode
 
 UPSTREAM_HOST = os.environ.get("SD_HOST", "sd.servionica.ru")
 UPSTREAM_TIMEOUT = float(os.environ.get("SD_TIMEOUT", "30"))
-SECRET = os.environ.get("RELAY_SECRET", "")
+SECRET = os.environ.get("RELAY_SECRET", "").strip()
 
 # Заголовки ответа, которые нужны боту. CSP и его «продолжения» сюда не
 # попадают — именно из-за них падал разбор ответа на стороне бота.
@@ -140,7 +140,10 @@ def handler(event: dict, context: object) -> dict:
     started = time.monotonic()
     incoming = {str(key).lower(): value for key, value in (event.get("headers") or {}).items()}
 
-    if SECRET and incoming.get("x-relay-secret") != SECRET:
+    if not SECRET:
+        print("отказ: RELAY_SECRET не настроен")
+        return _reply(503, "relay secret is not configured")
+    if incoming.get("x-relay-secret", "").strip() != SECRET:
         print("отказ: неверный или отсутствующий секрет релея")
         return _reply(403, "forbidden")
 

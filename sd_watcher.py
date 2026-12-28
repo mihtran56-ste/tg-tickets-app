@@ -297,6 +297,20 @@ class SDWatcher:
             )
             warnings.extend(getattr(self.client, "last_fetch_warnings", []))
 
+            # Не фиксируем частичный ответ как завершённую проверку. Иначе
+            # первый запуск может навсегда «засеять» только первую страницу,
+            # а обычный цикл — пропустить заявки, которых не было в ответе.
+            if warnings:
+                log.warning("Проверка SD не завершена: %s", "; ".join(warnings))
+                return WatchResult(
+                    checked_at=time.time(),
+                    new_requests=[],
+                    errors=[],
+                    duration_ms=int((time.time() - start) * 1000),
+                    total_count=total_count,
+                    warnings=warnings,
+                )
+
             # Важно: определяем первый запуск ДО фиксации времени проверки,
             # иначе условие last_check == 0 уже не выполнится.
             first_run = self._is_first_run()
