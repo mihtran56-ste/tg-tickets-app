@@ -10,12 +10,15 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from aiogram import Bot
+if TYPE_CHECKING:
+    from aiogram import Bot
 
 from config import Config
 from sd_client import SDClient, SDRequest, parse_sd_datetime
 from sd_sla import resolve_timezone
+from ru_plural import plural_requests
 
 log = logging.getLogger("sd_daily_report")
 
@@ -35,6 +38,7 @@ class IncompleteReportError(RuntimeError):
 @dataclass(frozen=True)
 class DailyReport:
     report_date: date
+    requested_at: datetime
     completed: int
     overdue: int
     unknown_sla: int
@@ -44,13 +48,14 @@ class DailyReport:
         lines = [
             "📊 <b>Ежедневный отчёт ServiceDesk</b>",
             f"📅 Дата: {self.report_date:%d.%m.%Y}",
+            f"🕒 Время запроса: {self.requested_at:%H:%M:%S}",
             "",
             "━━━━━━━━━━━━━━━",
             "",
             "📊 <b>Общая статистика</b>",
             "",
-            f"✅ Выполнено заявок: {self.completed}",
-            f"🔥 Просрочено: {self.overdue} заявок за день",
+            f"✅ Выполнено: {self.completed} {plural_requests(self.completed)}",
+            f"🔥 Просрочено: {self.overdue} {plural_requests(self.overdue)} за день",
         ]
         if self.unknown_sla:
             lines.append(f"⏳ Недостаточно данных по SLA: {self.unknown_sla}")
@@ -59,7 +64,9 @@ class DailyReport:
             f"👤 {html.escape(name)} — {count}"
             for name, count in sorted(self.engineers.items(), key=lambda item: (-item[1], item[0].casefold()))
         )
-        lines.extend(["", "━━━━━━━━━━━━━━━", "", f"📈 Итого: {self.completed} заявок"])
+        lines.extend(
+            ["", "━━━━━━━━━━━━━━━", "", f"📈 Итого: {self.completed} {plural_requests(self.completed)}"]
+        )
         return "\n".join(lines)
 
 
@@ -75,7 +82,11 @@ def report_condition(report_date: date) -> str:
     return "(" + "^".join(parts) + ")^ORDERBYDESCmulticard_closing_date"
 
 
-def calculate_report(report_date: date, requests: list[SDRequest]) -> DailyReport:
+def calculate_report(
+    report_date: date,
+    requests: list[SDRequest],
+    requested_at: datetime,
+) -> DailyReport:
     engineers: Counter[str] = Counter()
     overdue = 0
     unknown_sla = 0
@@ -91,6 +102,7 @@ def calculate_report(report_date: date, requests: list[SDRequest]) -> DailyRepor
 
     return DailyReport(
         report_date=report_date,
+        requested_at=requested_at,
         completed=len(requests),
         overdue=overdue,
         unknown_sla=unknown_sla,
@@ -102,6 +114,7 @@ async def create_daily_report(cfg: Config, report_date: date) -> DailyReport:
     """Fetch one date using the existing SD auth, proxy, and pagination logic."""
     condition = report_condition(report_date)
     async with SDClient(cfg) as client:
+        requested_at = datetime.now(resolve_timezone(cfg.sd_timezone))
         requests, total = await client.fetch_requests(
             view=cfg.sd_view,
             condition=condition,
@@ -112,10 +125,16 @@ async def create_daily_report(cfg: Config, report_date: date) -> DailyReport:
     if warnings:
         raise IncompleteReportError("SD не вернул все страницы: " + "; ".join(warnings))
     if total and len(requests) < total:
-        raise IncompleteReportError(f"SD вернул {len(requests)} заявок из {total}")
+        raise IncompleteReportError(
+            f"SD вернул {len(requests)} {plural_requests(len(requests))} "
+            f"из {total} {plural_requests(total)}"
+        )
     if total and len(requests) > total:
-        raise IncompleteReportError(f"SD вернул {len(requests)} заявок при total={total}")
-    return calculate_report(report_date, requests)
+        raise IncompleteReportError(
+            f"SD вернул {len(requests)} {plural_requests(len(requests))} "
+            f"при total={total}"
+        )
+    return calculate_report(report_date, requests, requested_at=requested_at)
 
 
 def resolve_report_date(argument: str, today: date) -> date:

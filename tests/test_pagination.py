@@ -140,6 +140,7 @@ async def scenario_server_ignores_page() -> None:
 
     assert len(items) == 20, f"ожидали 20 уникальных, получили {len(items)}"
     assert client._pagination_supported is False, "флаг «пагинация не работает» не выставлен"
+    assert client.last_fetch_warnings, "повтор страницы должен помечать отчёт как неполный"
     first_requests = len(client.session.requests)
     assert first_requests == 2, f"сделано {first_requests} запросов"
     print("  OK: повтор страницы не приводит к дублям и зацикливанию")
@@ -150,6 +151,16 @@ async def scenario_server_ignores_page() -> None:
     pages = [r.get("page") for r in client.session.requests]
     assert pages == [1], f"после неудачи пагинация не отключилась: страницы {pages}"
     print("  OK: после неудачи листаем только первую страницу")
+
+    no_total_client = make_client()
+    no_total_client.session = FakeSession({
+        1: {"data": {"items": [raw_item(n) for n in same]}},
+        2: {"data": {"items": [raw_item(n) for n in same]}},
+    })
+    await no_total_client.fetch_requests(view="Default", condition="x", limit=100)
+    assert no_total_client.last_fetch_warnings, (
+        "при отсутствующем total повтор страницы не должен считаться полным отчётом"
+    )
 
 
 async def scenario_single_page() -> None:

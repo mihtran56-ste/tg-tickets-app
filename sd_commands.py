@@ -13,6 +13,7 @@ from config import Config
 from sd_sla import now_in, today_blocks
 from sd_watcher import SDWatcher
 from sd_daily_report import create_daily_report, resolve_report_date
+from ru_plural import plural_requests
 
 log = logging.getLogger("sd_commands")
 
@@ -112,12 +113,16 @@ def register_sd_commands(
             f"⏸ Пауза: {'✅ да' if status['paused'] else '❌ нет'}{pause_note}",
             f"⏱ Интервал: {_esc(status['interval_sec'])} сек",
             f"🕒 Последняя проверка: {_esc(status['last_check'])}",
-            f"👁 Видано заявок: {_esc(status['seen_count'])}",
+            f"👁 Видано: {_esc(status['seen_count'])} "
+            f"{plural_requests(status['seen_count'])}",
         ]
 
         last = status.get("last_result") or {}
         if last.get("total"):
-            lines.append(f"📊 Заявок по фильтру: {_esc(last['total'])}")
+            lines.append(
+                f"📊 Заявок по фильтру: {_esc(last['total'])} "
+                f"{plural_requests(last['total'])}"
+            )
 
         lines.extend([
             f"📨 Отправлено уведомлений: {_esc(status['total_sent'])}",
@@ -195,13 +200,15 @@ def register_sd_commands(
             if result.new_requests:
                 lines = [
                     f"✅ Проверка завершена за {result.duration_ms} мс",
-                    f"🆕 Найдено новых заявок: {len(result.new_requests)}",
+                    f"🆕 Найдено новых: {len(result.new_requests)} "
+                    f"{plural_requests(len(result.new_requests))}",
                     "",
                 ]
                 for req in result.new_requests[:5]:
                     lines.append(f"  • {req.number}: {req.short_description[:50]}")
                 if len(result.new_requests) > 5:
-                    lines.append(f"  ... и ещё {len(result.new_requests) - 5}")
+                    remaining = len(result.new_requests) - 5
+                    lines.append(f"  ... и ещё {remaining} {plural_requests(remaining)}")
             else:
                 lines = [
                     f"✅ Проверка завершена за {result.duration_ms} мс",
@@ -252,7 +259,7 @@ def register_sd_commands(
             await message.answer("Пока нет уведомлённых заявок.")
             return
 
-        lines = [f"📋 Последние {len(recent)} уведомлённых заявок:"]
+        lines = [f"📋 Последние уведомления по заявкам: {len(recent)}"]
         for i, num in enumerate(reversed(recent), 1):
             lines.append(f"  {i}. {num}")
         await message.answer("\n".join(lines))
@@ -355,8 +362,8 @@ def register_sd_commands(
                 limit=1,
             )
             await message.answer(
-                f"📊 <b>Заявок по фильтру: {total}</b>\n"
-                f"(показано первых: {len(requests)})",
+                f"📊 <b>Заявок по фильтру: {total} {plural_requests(total)}</b>\n"
+                f"(показано первых: {len(requests)} {plural_requests(len(requests))})",
                 parse_mode="HTML"
             )
         except Exception as e:
@@ -397,9 +404,15 @@ def register_sd_commands(
             await message.answer("📭 По фильтру сейчас нет заявок.")
             return
 
-        header = f"📋 <b>Все заявки по фильтру: {len(items)}</b>"
+        header = (
+            f"📋 <b>Все заявки по фильтру: {len(items)} "
+            f"{plural_requests(len(items))}</b>"
+        )
         if total and total > len(items):
-            header += f" (всего по фильтру {total}, показаны первые {len(items)})"
+            header += (
+                f" (всего по фильтру {total} {plural_requests(total)}, "
+                f"показаны первые {len(items)} {plural_requests(len(items))})"
+            )
 
         blocks = [header]
         for index, item in enumerate(items, 1):

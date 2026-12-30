@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from tickets import Ticket, TicketCategory, TicketPriority, TicketStatus, TicketStore
+from ru_plural import plural_requests
 
 if TYPE_CHECKING:
     from config import Config
@@ -374,7 +375,8 @@ class Toolbox:
             )
 
         if len(tickets) > 15:
-            lines.append(f"... и ещё {len(tickets) - 15} заявок")
+            remaining = len(tickets) - 15
+            lines.append(f"... и ещё {remaining} {plural_requests(remaining)}")
 
         return "\n".join(lines)
 

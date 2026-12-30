@@ -21,6 +21,7 @@ from typing import Any
 import aiohttp
 
 from config import Config
+from ru_plural import plural_requests
 
 log = logging.getLogger("sd_client")
 
@@ -423,7 +424,10 @@ class SDRequest:
             f"🕒 <b>Создана:</b> {esc(self.sys_created_at)}",
         ])
         if total_count:
-            lines.append(f"📊 <b>Всего по фильтру:</b> {esc(total_count)}")
+            lines.append(
+                f"📊 <b>Всего по фильтру:</b> {esc(total_count)} "
+                f"{plural_requests(total_count)}"
+            )
 
         if self.multicard_comment_ing:
             comment = self.multicard_comment_ing[:300]
@@ -1030,6 +1034,7 @@ class SDClient:
             seen_sys_ids = {req.sys_id for req in items}
             page_number = 1
             page_size = len(items)
+            pagination_stopped_early = False
             while (
                 len(items) < max_items
                 and page_size > 0
@@ -1039,6 +1044,7 @@ class SDClient:
                 page_number += 1
                 nxt = await _fetch_page_retrying(endpoint, default_params, page_number)
                 if not nxt or not nxt[0]:
+                    pagination_stopped_early = True
                     if last_error_kind == "auth":
                         raise RuntimeError(last_error or "сессия SD истекла")
                     if total and len(items) < total:
@@ -1046,18 +1052,31 @@ class SDClient:
                             last_error if last_error_kind == "transient"
                             else "страница вернула пустой результат раньше total"
                         )
-                        warning = f"страница {page_number} не загружена: {reason}"
+                        warning = (
+                            f"страница {page_number} не загружена: получено "
+                            f"{len(items)} {plural_requests(len(items))} из "
+                            f"{total} {plural_requests(total)}; {reason}"
+                        )
                         self.last_fetch_warnings.append(warning)
                         log.warning("%s", warning)
                     break
                 fresh = [req for req in nxt[0] if req.sys_id not in seen_sys_ids]
                 if not fresh:
+                    pagination_stopped_early = True
                     # Сервер не умеет листать — не долбим его каждую минуту
                     self._pagination_supported = False
                     if total and len(items) < total:
                         warning = (
                             f"пагинация не вернула новых записей на странице {page_number}; "
-                            f"получено {len(items)} из {total}"
+                            f"получено {len(items)} {plural_requests(len(items))} "
+                            f"из {total} {plural_requests(total)}"
+                        )
+                        self.last_fetch_warnings.append(warning)
+                        log.warning("%s", warning)
+                    elif not total:
+                        warning = (
+                            f"пагинация не вернула новых записей на странице {page_number}; "
+                            "total отсутствует, полноту списка подтвердить нельзя"
                         )
                         self.last_fetch_warnings.append(warning)
                         log.warning("%s", warning)
@@ -1075,10 +1094,23 @@ class SDClient:
                 page_size = len(nxt[0])
                 log.info("Догружена страница %d: всего %d из %d", page_number, len(items), total)
 
-            if total and len(items) < total and page_number >= 9:
-                warning = f"достигнут лимит страниц: получено {len(items)} из {total}"
-                self.last_fetch_warnings.append(warning)
-                log.warning("%s", warning)
+            if page_number >= 10 and not pagination_stopped_early:
+                if total and len(items) < total:
+                    warning = (
+                        f"достигнут лимит страниц: получено {len(items)} "
+                        f"{plural_requests(len(items))} из {total} {plural_requests(total)}"
+                    )
+                elif not total:
+                    warning = (
+                        f"достигнут лимит страниц: получено {len(items)} "
+                        f"{plural_requests(len(items))}; total отсутствует, "
+                        "полноту списка подтвердить нельзя"
+                    )
+                else:
+                    warning = ""
+                if warning:
+                    self.last_fetch_warnings.append(warning)
+                    log.warning("%s", warning)
 
             # Убираем возможные дубли между страницами
             unique: dict[str, SDRequest] = {}

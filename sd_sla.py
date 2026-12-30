@@ -14,6 +14,8 @@ from functools import lru_cache
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from ru_plural import plural_requests
+
 if TYPE_CHECKING:  # импорт только для аннотаций — без цикла config -> sd_sla
     from sd_client import SDRequest
 
@@ -193,7 +195,8 @@ def today_blocks(
     items.sort(key=lambda pair: pair[0])
     burned = sum(1 for deadline, _ in items if deadline <= now)
     header = (
-        f"🔥 <b>Сгорят сегодня, {now.strftime('%d.%m.%Y')} — {len(items)}</b>"
+        f"🔥 <b>Сгорят сегодня, {now.strftime('%d.%m.%Y')} — "
+        f"{len(items)} {plural_requests(len(items))}</b>"
     )
     if burned:
         header += f"\n❗ из них уже сгорели: {burned}"
@@ -245,9 +248,13 @@ def format_digest(
     if not requests:
         return ""
 
-    lines = [f"🆕 <b>{_esc(label)}: {len(requests)}</b>"]
+    lines = [
+        f"🆕 <b>{_esc(label)}: {len(requests)} "
+        f"{plural_requests(len(requests))}</b>"
+    ]
     for req in requests[:limit]:
         lines.append(digest_line(req, tz_name))
     if len(requests) > limit:
-        lines.append(f"… и ещё {len(requests) - limit} — /sd_dump")
+        remaining = len(requests) - limit
+        lines.append(f"… и ещё {remaining} {plural_requests(remaining)} — /sd_dump")
     return "\n".join(lines)

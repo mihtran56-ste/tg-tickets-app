@@ -161,7 +161,7 @@ def scenario_today_report() -> None:
     text = "\n\n".join(blocks)
 
     assert header == (
-        "🔥 <b>Сгорят сегодня, 01.11.2026 — 2</b>\n❗ из них уже сгорели: 1"
+        "🔥 <b>Сгорят сегодня, 01.11.2026 — 2 заявки</b>\n❗ из них уже сгорели: 1"
     ), f"заголовок: {header!r}"
     assert text.index("10:00") < text.index("18:00"), "сортировка по времени сломана"
     assert "🔥 сгорела" in text and "⏳ осталось 6 ч 0 мин" in text
@@ -207,11 +207,11 @@ def scenario_digest() -> None:
         [first, second, no_deadline], "Пропущенные заявки", "Europe/Moscow", limit=2
     )
 
-    assert text.startswith("🆕 <b>Пропущенные заявки: 3</b>"), f"заголовок:\n{text}"
+    assert text.startswith("🆕 <b>Пропущенные заявки: 3 заявки</b>"), f"заголовок:\n{text}"
     assert "SUTSPROD-10001" in text and "SUTSPROD-10002" in text
     assert "создана 01.11.2026 10:00" in text
     assert "дедлайн 01.11.2026 18:00" in text
-    assert "… и ещё 1 — /sd_dump" in text, f"нет пометки об остатке:\n{text}"
+    assert "… и ещё 1 заявка — /sd_dump" in text, f"нет пометки об остатке:\n{text}"
     assert 'href="https://sd.example.ru/record/itsm_request/' in text
 
     line = digest_line(no_deadline, "Europe/Moscow")

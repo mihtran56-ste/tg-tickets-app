@@ -28,6 +28,7 @@ from sd_sla import (
     sla_stage,
 )
 from sd_state import SDStateStore
+from ru_plural import plural_requests
 
 log = logging.getLogger("sd_watcher")
 
@@ -501,14 +502,16 @@ class SDWatcher:
 
         text = (
             "🚀 <b>SD-мониторинг запущен</b>\n"
-            f"📊 Заявок по фильтру сейчас: <b>{total_count or seeded}</b>\n"
-            f"🗂 Запомнено без рассылки: {seeded}\n"
+            f"📊 Заявок по фильтру сейчас: <b>{total_count or seeded} "
+            f"{plural_requests(total_count or seeded)}</b>\n"
+            f"🗂 Запомнено без рассылки: {seeded} {plural_requests(seeded)}\n"
             "🔔 Дальше буду присылать только новые заявки."
         )
         if sla_counts is not None:
             tracked, expired, warning = sla_counts
             text += (
-                f"\n⏰ SLA: под наблюдением {tracked}, уже просрочено {expired}, "
+                f"\n⏰ SLA: под наблюдением {tracked} {plural_requests(tracked)}, "
+                f"уже просрочено {expired} {plural_requests(expired)}, "
                 f"в окне {self._warn_label()}: {warning}"
             )
         if digest:
@@ -539,8 +542,9 @@ class SDWatcher:
 
         text = (
             "⏰ <b>SLA-контроль включён</b>\n"
-            f"👁 Под наблюдением: <b>{tracked}</b>\n"
-            f"🔥 Уже просрочено: {expired} · ⏳ в окне {self._warn_label()}: {warning}\n"
+            f"👁 Под наблюдением: <b>{tracked} {plural_requests(tracked)}</b>\n"
+            f"🔥 Уже просрочено: {expired} {plural_requests(expired)} · "
+            f"⏳ в окне {self._warn_label()}: {warning}\n"
             f"Дальше предупрежу за {self._warn_label()} до дедлайна и в момент истечения."
         )
         for chat_id in chat_ids:
@@ -575,13 +579,15 @@ class SDWatcher:
 
         text = (
             "🔄 <b>Фильтр заявок обновлён</b>\n"
-            f"📊 Видно заявок: <b>{total_count or visible}</b>\n"
+            f"📊 Видно заявок: <b>{total_count or visible} "
+            f"{plural_requests(total_count or visible)}</b>\n"
             f"🆕 Новых для бота: {unseen} — запомнены без рассылки"
         )
         if sla_counts is not None:
             tracked, expired, warning = sla_counts
             text += (
-                f"\n⏰ SLA: под наблюдением {tracked}, уже просрочено {expired}, "
+                f"\n⏰ SLA: под наблюдением {tracked} {plural_requests(tracked)}, "
+                f"уже просрочено {expired} {plural_requests(expired)}, "
                 f"в окне {self._warn_label()}: {warning}"
             )
         if digest:
