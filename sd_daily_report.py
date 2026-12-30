@@ -6,6 +6,7 @@ import asyncio
 import html
 import json
 import logging
+import re
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -21,6 +22,13 @@ from sd_sla import resolve_timezone
 from ru_plural import plural_requests
 
 log = logging.getLogger("sd_daily_report")
+
+_ASSIGNEE_LOGIN_SUFFIX = re.compile(r"\s+\([^()]*\)\s*$")
+
+
+def _report_engineer_name(value: str) -> str:
+    """Hide the trailing account login in report text only."""
+    return _ASSIGNEE_LOGIN_SUFFIX.sub("", value.strip()) or "Не указан"
 
 REPORT_GROUP = "assignment_groupDYNAMIC159679003220074662"
 REPORT_STATUS = "multicard_state=closed"
@@ -61,8 +69,11 @@ class DailyReport:
             lines.append(f"⏳ Недостаточно данных по SLA: {self.unknown_sla}")
         lines.extend(["", "━━━━━━━━━━━━━━━", "", "👨‍🔧 <b>Выполнено по исполнителям</b>", ""])
         lines.extend(
-            f"👤 {html.escape(name)} — {count}"
-            for name, count in sorted(self.engineers.items(), key=lambda item: (-item[1], item[0].casefold()))
+            f"👤 {html.escape(_report_engineer_name(name))} — {count}"
+            for name, count in sorted(
+                self.engineers.items(),
+                key=lambda item: (-item[1], _report_engineer_name(item[0]).casefold()),
+            )
         )
         lines.extend(
             ["", "━━━━━━━━━━━━━━━", "", f"📈 Итого: {self.completed} {plural_requests(self.completed)}"]

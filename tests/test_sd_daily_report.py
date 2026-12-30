@@ -107,6 +107,56 @@ def test_full_report_format_and_executor_sort() -> None:
     assert "multicard_closing_dateLIKE2026-12-30" in condition
 
 
+def test_report_hides_login_only_in_display_and_keeps_missing_assignee() -> None:
+    requests = [
+        make_request(1, "Алексей Хохлов (Khokhlov.AR)"),
+        make_request(2, "Алексей Хохлов (Khokhlov.AR)"),
+        make_request(3, "Михаил Климынчев (Klimychev.MV)"),
+        make_request(4, "Александр Шохирев (Shokhirev.AV)"),
+        make_request(5, ""),
+        make_request(6, "Не указан"),
+    ]
+    requested_at = datetime(2026, 12, 30, 20, 31, 15, tzinfo=resolve_timezone("Europe/Moscow"))
+    report = calculate_report(date(2026, 12, 30), requests, requested_at)
+    text = report.format()
+
+    assert requests[0].assigned_user == "Алексей Хохлов (Khokhlov.AR)"
+    assert "Khokhlov.AR" not in text
+    assert "Klimychev.MV" not in text
+    assert "Shokhirev.AV" not in text
+    assert "👤 Алексей Хохлов — 2" in text
+    assert "👤 Михаил Климынчев — 1" in text
+    assert "👤 Александр Шохирев — 1" in text
+    assert "👤 Не указан — 2" in text
+    engineer_lines = [line for line in text.splitlines() if line.startswith("👤 ")]
+    assert engineer_lines == [
+        "👤 Алексей Хохлов — 2",
+        "👤 Не указан — 2",
+        "👤 Александр Шохирев — 1",
+        "👤 Михаил Климынчев — 1",
+    ]
+    assert all(" — " in line and "\n" not in line for line in engineer_lines)
+    assert report.completed == 6
+    assert sum(report.engineers.values()) == report.completed
+    assert report.overdue <= report.completed
+    assert text.count("<b>") == text.count("</b>")
+
+
+def test_equal_count_executor_sort_uses_name_and_html_is_escaped() -> None:
+    requests = [
+        make_request(1, "Бета <Тест> (beta.login)"),
+        make_request(2, "Альфа & Тест (alpha.login)"),
+    ]
+    requested_at = datetime(2026, 12, 30, 20, 31, 15, tzinfo=resolve_timezone("Europe/Moscow"))
+    text = calculate_report(date(2026, 12, 30), requests, requested_at).format()
+    engineer_lines = [line for line in text.splitlines() if line.startswith("👤 ")]
+    assert engineer_lines == [
+        "👤 Альфа &amp; Тест — 1",
+        "👤 Бета &lt;Тест&gt; — 1",
+    ]
+    assert "alpha.login" not in text and "beta.login" not in text
+
+
 async def test_request_time_and_shared_manual_scheduler_logic() -> None:
     cfg = Config(
         bot_token="1:x",
@@ -209,6 +259,8 @@ def main() -> None:
     print("Проверка склонения и форматирования ежедневного отчёта")
     test_plural_forms()
     test_full_report_format_and_executor_sort()
+    test_report_hides_login_only_in_display_and_keeps_missing_assignee()
+    test_equal_count_executor_sort_uses_name_and_html_is_escaped()
     asyncio.run(test_request_time_and_shared_manual_scheduler_logic())
     asyncio.run(test_partial_data_is_rejected())
     print("Все проверки ежедневного отчёта пройдены.")
