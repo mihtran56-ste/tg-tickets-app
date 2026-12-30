@@ -293,6 +293,8 @@ class SDRequest:
     terminal_id: str | None = None
     multicard_deadline: str | None = None
     resolved_at: str | None = None
+    # Сырое API-время (UTC без зоны), нужно отчётам, где важны секунды.
+    resolved_at_raw: str | None = None
     planning_state: str | None = None
     ab_spot_address: str | None = None
     hold_code: str | None = None
@@ -386,6 +388,7 @@ class SDRequest:
             terminal_id=self.terminal_id,
             multicard_deadline=self.multicard_deadline,
             resolved_at=self.resolved_at,
+            resolved_at_raw=self.resolved_at_raw,
             planning_state=self.planning_state,
             ab_spot_address=self.ab_spot_address,
             hold_code=self.hold_code,
@@ -1222,6 +1225,7 @@ class SDClient:
             terminal_id=get_val("multicard_id_terminal") or None,
             multicard_deadline=deadline_display,
             resolved_at=get_date("resolved_at") or None,
+            resolved_at_raw=get_val("resolved_at") or None,
             planning_state=get_val("planning_state") or None,
             ab_spot_address=get_val("ab_spot_address") or None,
             hold_code=get_val("hold_code") or None,

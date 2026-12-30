@@ -34,6 +34,7 @@ from sd_settings import describe_missing
 from sd_state import SDStateStore
 from sd_watcher import SDWatcher
 from sd_commands import register_sd_commands
+from sd_daily_report import DailyReportScheduler, ReportDeliveryState
 
 log = logging.getLogger("tickets")
 
@@ -90,6 +91,7 @@ def build_help_text(llm_enabled: bool) -> str:
         "/my — мои заявки",
         "/all — все заявки (админы)",
         "/sd_status — статус SD-мониторинга",
+        "/sd_report [дата] — отчёт за день (сегодня, yesterday или YYYY-MM-DD)",
         "/sd_test — проверить SD прямо сейчас",
         "/sd_count — сколько заявок по фильтру",
         "/sd_dump — все заявки по фильтру списком (админы)",
@@ -333,6 +335,7 @@ async def run(cfg: Config) -> None:
         )
 
     runtime_task: asyncio.Task | None = None
+    report_task: asyncio.Task | None = None
     sd_proxy_runner = None
 
     try:
@@ -343,6 +346,12 @@ async def run(cfg: Config) -> None:
                 cfg.sd_base_url,
                 cfg.sd_proxy_port,
                 verify_ssl=cfg.sd_verify_ssl,
+            )
+
+        if sd_watcher is not None:
+            report_state = ReportDeliveryState(cfg.data_dir / "sd_daily_report_state.json")
+            report_task = asyncio.create_task(
+                DailyReportScheduler(cfg, bot, report_state).run(stop_event)
             )
 
         await bot.delete_webhook(drop_pending_updates=True)
@@ -414,6 +423,12 @@ async def run(cfg: Config) -> None:
     except Exception:
         log.exception("Бот завершился с ошибкой")
     finally:
+        if report_task is not None:
+            report_task.cancel()
+            try:
+                await report_task
+            except asyncio.CancelledError:
+                pass
         if runtime_task is not None:
             runtime_task.cancel()
         # Отмечаем ШТАТНУЮ остановку: иначе следующий старт сочтёт её падением

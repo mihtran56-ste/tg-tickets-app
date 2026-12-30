@@ -12,6 +12,7 @@ from aiogram.types import Message
 from config import Config
 from sd_sla import now_in, today_blocks
 from sd_watcher import SDWatcher
+from sd_daily_report import create_daily_report, resolve_report_date
 
 log = logging.getLogger("sd_commands")
 
@@ -148,6 +149,32 @@ def register_sd_commands(
                 lines.append(f"  Предупреждения: {_esc(', '.join(lr['warnings']))}")
 
         await message.answer("\n".join(lines), parse_mode="HTML")
+
+    @dp.message(Command("sd_report"))
+    async def cmd_sd_report(message: Message) -> None:
+        """Показывает отчёт о закрытых заявках за дату."""
+        if not cfg.sd_enabled or watcher is None:
+            await message.answer("⚠️ Отчёт SD недоступен: ServiceDesk не настроен или отключён.")
+            return
+
+        argument = (message.text or "").partition(" ")[2].strip()
+        if len(argument.split()) > 1:
+            await message.answer(
+                "Формат: /sd_report, /sd_report yesterday или /sd_report YYYY-MM-DD"
+            )
+            return
+        try:
+            report_date = resolve_report_date(argument, now_in(cfg.sd_timezone).date())
+            report = await create_daily_report(cfg, report_date)
+        except ValueError as exc:
+            await message.answer(str(exc))
+            return
+        except Exception:  # noqa: BLE001 — не раскрываем пользователю адреса/учётные данные SD
+            log.exception("Не удалось сформировать отчёт SD для %s", argument or "today")
+            await message.answer("⚠️ Не удалось получить полный отчёт из ServiceDesk. Попробуйте позже.")
+            return
+
+        await message.answer(report.format(), parse_mode="HTML", disable_web_page_preview=True)
 
     @dp.message(Command("sd_test"))
     async def cmd_sd_test(message: Message) -> None:
